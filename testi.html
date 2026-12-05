@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="sq"><head><meta charset="utf-8"><title>Testi online</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#070405">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&family=Cormorant+Garamond:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="testet.css"></head><body>
+<div class="wrap">
+<p class="mu"><a href="index.html">← Kthehu te faqja kryesore</a></p>
+<h1>Testi online</h1><p class="mu" id="sub">Shkruaj emrin dhe kodin që ta dha mësuesi.</p>
+
+<section class="card" id="v-in">
+  <label>Emri<input id="fn" autocomplete="given-name"></label>
+  <label>Mbiemri<input id="ln" autocomplete="family-name"></label>
+  <label>Kodi i grupit<input id="cd" autocomplete="off" autocapitalize="characters"></label>
+  <div class="err" id="e1" role="alert"></div>
+  <div class="row"><button class="btn p" id="go">Hap testin</button></div>
+</section>
+
+<section id="v-t" hidden>
+  <div class="card">
+    <div class="row" style="margin:0"><b id="gt"></b><span class="sp"></span><span class="mu" id="tm"></span></div>
+    <div class="bar" style="margin-top:12px"><i id="pg"></i></div>
+    <h2 id="eh" style="margin-top:20px"></h2><div id="eb"></div>
+    <div class="err" id="e2" role="alert"></div>
+    <div class="row"><button class="btn" id="pv">Mbrapa</button><span class="sp"></span><button class="btn p" id="nx">Vazhdo</button></div>
+    <p class="mu">Përgjigjet ruhen përkohësisht në këtë pajisje derisa ta dorëzosh.</p>
+  </div>
+</section>
+
+<section class="card" id="v-r" hidden></section>
+</div>
+<script src="config.js"></script>
+<script>
+const $=s=>document.querySelector(s),API=TESTI.SUPABASE_URL+"/functions/v1/test-api";
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let ID={},T=null,step=0,ans={},tick=null,busy=false;
+const dk=()=>"testi:"+(ID.first+ID.last).toLowerCase().replace(/\s+/g,"");
+const call=async(action,extra)=>{const r=await fetch(API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,...ID,...extra})});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"Gabim në lidhje. Provo përsëri.");return j};
+const save=()=>{try{localStorage.setItem(dk(),JSON.stringify({ans,step,end:T.end}))}catch(e){}};
+
+$("#go").onclick=async()=>{
+  ID={first:$("#fn").value.trim(),last:$("#ln").value.trim(),code:$("#cd").value.trim()};$("#e1").textContent="";
+  if(!ID.first||!ID.last||!ID.code){$("#e1").textContent="Plotëso emrin, mbiemrin dhe kodin.";return}
+  $("#go").disabled=true;
+  try{T=await call("open");let d=null;try{d=JSON.parse(localStorage.getItem(dk()))}catch(e){}
+    ans=d?.ans||{};step=d?.step||0;T.end=d?.end||Date.now()+T.duration*60000;
+    $("#v-in").hidden=true;$("#v-t").hidden=false;$("#sub").textContent=T.title;$("#gt").textContent=T.group;
+    clearInterval(tick);tick=setInterval(clock,1000);clock();draw()}
+  catch(e){$("#e1").textContent=e.message}
+  $("#go").disabled=false};
+
+function clock(){const s=Math.max(0,Math.round((T.end-Date.now())/1000));$("#tm").textContent="Koha: "+Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
+  if(s===0&&!busy){clearInterval(tick);send(true)}}
+
+function draw(){
+  const ex=T.exercises[step],n=T.exercises.length;
+  $("#pg").style.width=((step+1)/n*100)+"%";$("#eh").textContent="Ushtrimi "+(step+1)+" nga "+n+": "+ex.h;
+  let h="";
+  if(ex.kind==="cloze"){
+    const sel=it=>`<select data-id="${it.id}" style="width:auto;display:inline-block;margin:0 4px"><option value="">…</option>${it.options.map((o,i)=>`<option value="${i}"${ans[it.id]===i?" selected":""}>${esc(o)}</option>`).join("")}</select>`;
+    let k=0;h=`<div class="box">${ex.words.map(esc).join(" · ")}</div><p style="line-height:2.3">${esc(ex.text).replace(/\(\d+\)\s*\.{3,}/g,()=>sel(ex.items[k++]))}</p>`}
+  else if(ex.kind==="match"){
+    h=`<div class="box">${ex.words.map((w,i)=>"<b>"+"abcdefgh"[i]+")</b> "+esc(w)).join(" &nbsp; ")}</div>`+ex.items.map(it=>`<div class="q"><b>${esc(it.prompt)}</b><select data-id="${it.id}"><option value="">Zgjidh…</option>${it.options.map((o,i)=>`<option value="${i}"${ans[it.id]===i?" selected":""}>${"abcdefgh"[i]}) ${esc(o)}</option>`).join("")}</select></div>`).join("")}
+  else h=ex.items.map(it=>`<div class="q"><b>${esc(it.prompt)}</b>${it.options.map((o,i)=>`<label class="opt"><input type="radio" name="${it.id}" data-id="${it.id}" value="${i}"${ans[it.id]===i?" checked":""}>${esc(o)}</label>`).join("")}</div>`).join("");
+  $("#eb").innerHTML=h;$("#pv").disabled=step===0;$("#nx").textContent=step===n-1?"Dorëzo testin":"Vazhdo";$("#e2").textContent="";scrollTo(0,0)}
+
+$("#eb").addEventListener("change",e=>{const id=e.target.dataset.id;if(!id)return;const v=e.target.value;if(v==="")delete ans[id];else ans[id]=+v;save()});
+$("#pv").onclick=()=>{step--;save();draw()};
+$("#nx").onclick=()=>{if(step<T.exercises.length-1){step++;save();draw();return}
+  const miss=T.exercises.flatMap(e=>e.items).filter(i=>ans[i.id]===undefined).length;
+  if(miss&&!confirm("Të mbeten "+miss+" pyetje pa përgjigje. Ta dorëzosh testin?"))return;if(!miss&&!confirm("Ta dorëzosh testin? Pas dorëzimit nuk ndryshohet."))return;send(false)};
+
+async function send(auto){busy=true;$("#nx").disabled=$("#pv").disabled=true;
+  try{const r=await call("submit",{answers:ans});clearInterval(tick);try{localStorage.removeItem(dk())}catch(e){}
+    $("#v-t").hidden=true;const c=$("#v-r");c.hidden=false;
+    c.innerHTML=r.hidden?`<h2>Testi u dorëzua</h2><p>Mësuesi do t’i shohë rezultatet.</p>`:`<h2>Testi u dorëzua${auto?" (koha mbaroi)":""}</h2><div class="big">${r.grade??"–"}</div><p>Nota</p><p><b>${r.points} / ${r.max_points}</b> pikë · ${r.pct}%</p>`;
+    scrollTo(0,0)}
+  catch(e){busy=false;$("#nx").disabled=false;$("#pv").disabled=step===0;$("#e2").textContent=e.message;if(auto)$("#e2").textContent+=" Provo të dorëzosh me dorë."}}
+</script></body></html>
